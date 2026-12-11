@@ -2,9 +2,14 @@
 
 import React, { useEffect, useState } from "react";
 import { vitrinaService, FinishedProduct, ProductLocationStatus } from "@/services/vitrina";
+import { recipesService, Recipe } from "@/services/recipes";
+import { inventoryService, Store as InventoryStore, Supply } from "@/services/inventory";
+import { productionService, ProductionBatchRecord } from "@/services/production";
+import PackagePresentationModal from "@/components/PackagePresentationModal";
+import { getRecipeAvailableStock, isSemiElaboratedRecipe } from "@/lib/recipePresentations";
 import { 
   AlertCircle, CheckCircle2, X, Home, Store, ShoppingBag, 
-  TrendingDown, Edit2, PackageSearch, Save, Trash2, Clock
+  TrendingDown, Edit2, PackageSearch, Save, Trash2, Clock, Package
 } from "lucide-react";
 
 export default function VitrinaPage() {
@@ -22,11 +27,28 @@ export default function VitrinaPage() {
   const [editAmountPending, setEditAmountPending] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  // Quick Package Modal State
+  const [semiRecipes, setSemiRecipes] = useState<Recipe[]>([]);
+  const [batches, setBatches] = useState<ProductionBatchRecord[]>([]);
+  const [stores, setStores] = useState<InventoryStore[]>([]);
+  const [supplies, setSupplies] = useState<Supply[]>([]);
+  const [packageRecipe, setPackageRecipe] = useState<Recipe | null>(null);
+
   const fetchData = async () => {
     try {
       setLoading(true);
-      const data = await vitrinaService.getFinishedProducts();
+      const [data, recipesData, batchesData, storesData, suppliesData] = await Promise.all([
+        vitrinaService.getFinishedProducts(),
+        recipesService.getRecipes().catch(() => []),
+        productionService.getBatches().catch(() => []),
+        inventoryService.getStores().catch(() => []),
+        inventoryService.getSupplies().catch(() => []),
+      ]);
       setProducts(data);
+      setSemiRecipes(recipesData.filter((r) => isSemiElaboratedRecipe(r)));
+      setBatches(batchesData);
+      setStores(storesData);
+      setSupplies(suppliesData);
     } catch (error: any) {
       showError(error.message || "Error al cargar la vitrina");
     } finally {
@@ -189,6 +211,26 @@ export default function VitrinaPage() {
     }
   };
 
+  const semiWithStock = semiRecipes.filter((r) => getRecipeAvailableStock(r, batches) > 0);
+
+  const getPriceTypeBadge = (priceType?: string) => {
+    if (priceType === 'RETAIL') {
+      return (
+        <span className="inline-flex items-center px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded-md bg-stone-100 text-stone-600 border border-stone-200">
+          Detal
+        </span>
+      );
+    }
+    if (priceType === 'WHOLESALE') {
+      return (
+        <span className="inline-flex items-center px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded-md bg-blue-50 text-blue-700 border border-blue-200">
+          Mayor
+        </span>
+      );
+    }
+    return null;
+  };
+
   if (loading) {
     return (
       <div className="flex h-screen items-center justify-center bg-stone-50">
@@ -217,12 +259,46 @@ export default function VitrinaPage() {
 
       {/* HEADER */}
       <header className="bg-white border-b border-stone-200/60 sticky top-0 z-20 shadow-sm backdrop-blur-md bg-white/80">
-        <div className="max-w-7xl mx-auto px-6 py-6">
-          <h1 className="text-3xl font-black text-stone-900 tracking-tight flex items-center gap-3">
-            <Store className="text-amber-700" size={28} />
-            Vitrina & Consignación
-          </h1>
-          <p className="text-sm text-stone-500 font-medium mt-1 ml-10">Control de productos terminados, puntos de venta y mermas.</p>
+        <div className="max-w-7xl mx-auto px-6 py-6 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+          <div>
+            <h1 className="text-3xl font-black text-stone-900 tracking-tight flex items-center gap-3">
+              <Store className="text-amber-700" size={28} />
+              Vitrina & Consignación
+            </h1>
+            <p className="text-sm text-stone-500 font-medium mt-1 ml-10">Control de productos terminados, puntos de venta y mermas.</p>
+          </div>
+          {semiWithStock.length > 0 && (
+            <div className="flex items-center gap-2">
+              {semiWithStock.length === 1 ? (
+                <button
+                  type="button"
+                  onClick={() => setPackageRecipe(semiWithStock[0])}
+                  className="flex items-center gap-2 px-4 py-2.5 bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold rounded-xl shadow-sm transition-colors"
+                >
+                  <Package size={15} />
+                  Envasar {semiWithStock[0].name}
+                </button>
+              ) : (
+                <select
+                  value=""
+                  onChange={(e) => {
+                    const found = semiWithStock.find((r) => String(r.id) === e.target.value);
+                    if (found) setPackageRecipe(found);
+                  }}
+                  className="px-4 py-2.5 bg-amber-600 text-white text-xs font-bold rounded-xl shadow-sm outline-none cursor-pointer"
+                >
+                  <option value="" disabled>
+                    + Envasar Semielaborado ({semiWithStock.length})
+                  </option>
+                  {semiWithStock.map((r) => (
+                    <option key={r.id} value={String(r.id)} className="bg-white text-stone-800">
+                      {r.name} ({getRecipeAvailableStock(r, batches).toLocaleString()} {r.yieldUnit || 'ml'})
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+          )}
         </div>
       </header>
 
@@ -250,41 +326,59 @@ export default function VitrinaPage() {
                     </td>
                   </tr>
                 ) : (
-                  products.map((p) => (
-                    <tr 
-                      key={p.id} 
-                      onClick={() => openPanel(p)}
-                      className="hover:bg-amber-50/30 transition-colors cursor-pointer group"
-                    >
-                      <td className="py-4 px-6 align-middle">
-                        <p className="font-bold text-stone-800 text-sm group-hover:text-amber-800 transition-colors">
-                          {p.recipe?.name || p.productionBatch?.recipe?.name || 'Producto'}
-                        </p>
-                        <p className="text-xs text-stone-400 font-medium mt-0.5">ID #{p.id || '-'}</p>
-                      </td>
-                      <td className="py-4 px-6 align-middle text-right">
-                        <span className="text-base font-black text-stone-700">{p.quantity}</span>
-                        <span className="text-xs text-stone-400 font-bold ml-1">uds</span>
-                      </td>
-                      <td className="py-4 px-6 align-middle text-right">
-                        <span className="font-semibold text-stone-600 text-sm">{formatCurrency(Number(p.price || 0))}</span>
-                      </td>
-                      <td className="py-4 px-6 align-middle">
-                        {getStatusBadge(p.location || 'CASA')}
-                      </td>
-                      <td className="py-4 px-6 align-middle">
-                        <div className="flex items-center gap-2">
-                          {p.location !== 'VENDIDO' && p.location !== 'MERMA' && <Clock size={14} className="text-stone-300" />}
-                          {calculateAge(p)}
-                        </div>
-                      </td>
-                      <td className="py-4 px-6 align-middle text-right">
-                        <button className="p-2 text-stone-400 group-hover:text-amber-600 group-hover:bg-amber-100/50 rounded-xl transition-all">
-                          <Edit2 size={16} />
-                        </button>
-                      </td>
-                    </tr>
-                  ))
+                  products.map((p) => {
+                    const presentationName = p.presentationName || p.presentation?.name;
+                    return (
+                      <tr 
+                        key={p.id} 
+                        onClick={() => openPanel(p)}
+                        className="hover:bg-amber-50/30 transition-colors cursor-pointer group"
+                      >
+                        <td className="py-4 px-6 align-middle">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="font-bold text-stone-800 text-sm group-hover:text-amber-800 transition-colors">
+                              {p.recipe?.name || p.productionBatch?.recipe?.name || 'Producto'}
+                            </p>
+                            {getPriceTypeBadge(p.priceType)}
+                          </div>
+                          {presentationName && (
+                            <p className="text-xs font-semibold text-amber-800 mt-0.5">
+                              {presentationName}
+                            </p>
+                          )}
+                          <p className="text-xs text-stone-400 font-medium mt-0.5">ID #{p.id || '-'}</p>
+                        </td>
+                        <td className="py-4 px-6 align-middle text-right">
+                          <span className="text-base font-black text-stone-700">{p.quantity}</span>
+                          <span className="text-xs text-stone-400 font-bold ml-1">uds</span>
+                        </td>
+                        <td className="py-4 px-6 align-middle text-right">
+                          <span className="font-semibold text-stone-600 text-sm">{formatCurrency(Number(p.price || 0))}</span>
+                        </td>
+                        <td className="py-4 px-6 align-middle">
+                          <div className="flex flex-col items-start gap-1">
+                            {getStatusBadge(p.location || 'CASA')}
+                            {p.location === 'LOCAL' && p.store?.name && (
+                              <span className="text-[11px] font-semibold text-stone-500 pl-1">
+                                {p.store.name}
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="py-4 px-6 align-middle">
+                          <div className="flex items-center gap-2">
+                            {p.location !== 'VENDIDO' && p.location !== 'MERMA' && <Clock size={14} className="text-stone-300" />}
+                            {calculateAge(p)}
+                          </div>
+                        </td>
+                        <td className="py-4 px-6 align-middle text-right">
+                          <button className="p-2 text-stone-400 group-hover:text-amber-600 group-hover:bg-amber-100/50 rounded-xl transition-all">
+                            <Edit2 size={16} />
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })
                 )}
               </tbody>
             </table>
@@ -319,6 +413,26 @@ export default function VitrinaPage() {
                   <span className="text-sm font-semibold text-stone-600">Receta:</span>
                   <span className="text-sm font-bold text-stone-900">{selectedProduct.recipe?.name || selectedProduct.productionBatch?.recipe?.name || 'N/A'}</span>
                 </div>
+                {(selectedProduct.presentationName || selectedProduct.presentation?.name) && (
+                  <div className="flex justify-between items-center">
+                    <span className="text-sm font-semibold text-stone-600">Presentación:</span>
+                    <span className="text-sm font-bold text-amber-800">
+                      {selectedProduct.presentationName || selectedProduct.presentation?.name}
+                    </span>
+                  </div>
+                )}
+                {selectedProduct.priceType && (
+                  <div className="flex justify-between items-center">
+                    <span className="text-sm font-semibold text-stone-600">Lista de Precio:</span>
+                    {getPriceTypeBadge(selectedProduct.priceType)}
+                  </div>
+                )}
+                {selectedProduct.store?.name && (
+                  <div className="flex justify-between items-center">
+                    <span className="text-sm font-semibold text-stone-600">Tienda:</span>
+                    <span className="text-sm font-bold text-stone-900">{selectedProduct.store.name}</span>
+                  </div>
+                )}
                 <div className="flex justify-between items-center">
                   <span className="text-sm font-semibold text-stone-600">Producido:</span>
                   <span className="text-sm font-bold text-stone-900">{selectedProduct.productionBatch?.quantityProduced || selectedProduct.quantity} uds</span>
@@ -468,6 +582,16 @@ export default function VitrinaPage() {
           </div>
         </div>
       )}
+
+      {/* Package Presentation Modal */}
+      <PackagePresentationModal
+        recipe={packageRecipe}
+        availableStock={packageRecipe ? getRecipeAvailableStock(packageRecipe, batches) : 0}
+        stores={stores}
+        supplies={supplies}
+        onClose={() => setPackageRecipe(null)}
+        onSuccess={fetchData}
+      />
     </div>
   );
 }

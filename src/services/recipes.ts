@@ -9,11 +9,41 @@ export interface RecipeIngredient {
   supply?: Supply;
 }
 
+export interface RecipePresentationPackagingItem {
+  id?: number | string;
+  supplyId: number | string;
+  quantity: number | string;
+  unit: string;
+  supply?: Supply;
+}
+
+export interface RecipePresentation {
+  id?: number | string;
+  name: string;
+  baseQuantityRequired: number | string;
+  retailPrice: number | string;
+  wholesalePrice: number | string;
+  isPromotional?: boolean;
+  packagingItems: RecipePresentationPackagingItem[];
+  // API-calculated metrics per presentation
+  estimatedYield?: number;
+  unitCost?: number;
+  baseCostPerUnit?: number;
+  packagingCostPerUnit?: number;
+  retailMargin?: number;
+  wholesaleMargin?: number;
+  retailMarginPercent?: number;
+  wholesaleMarginPercent?: number;
+  retailProfit?: number;
+  wholesaleProfit?: number;
+}
+
 export interface RecipeCostSummary {
   totalFifoCost: number;
   totalReplacementCost: number;
   totalAverageCost: number;
   suggestedPrice: number;
+  presentations?: RecipePresentation[];
 }
 
 export interface Recipe {
@@ -23,17 +53,37 @@ export interface Recipe {
   portions: number;
   profitMargin: number | string;
   ingredients: RecipeIngredient[];
-  costSummary?: RecipeCostSummary; // Returned by backend if modified
+  costSummary?: RecipeCostSummary;
   category?: string;
   isIntermediate?: boolean;
+  isSemiElaborated?: boolean;
   associatedSupplyId?: number;
   associatedSupply?: Supply;
+  yieldQuantity?: number | string | null;
+  yieldUnit?: string | null;
+  presentations?: RecipePresentation[];
+  availableStock?: number;
 }
 
 export interface CreateRecipeIngredientDto {
   supplyId: number;
   quantity: number;
   unit: string;
+}
+
+export interface CreatePresentationPackagingItemDto {
+  supplyId: number;
+  quantity: number;
+  unit: string;
+}
+
+export interface CreateRecipePresentationDto {
+  name: string;
+  baseQuantityRequired: number;
+  retailPrice: number;
+  wholesalePrice: number;
+  isPromotional: boolean;
+  packagingItems: CreatePresentationPackagingItemDto[];
 }
 
 export interface CreateRecipeDto {
@@ -45,6 +95,9 @@ export interface CreateRecipeDto {
   category?: string;
   isIntermediate?: boolean;
   associatedSupplyId?: number;
+  yieldQuantity?: number;
+  yieldUnit?: string;
+  presentations?: CreateRecipePresentationDto[];
 }
 
 export interface PreviewIngredientCost extends CreateRecipeIngredientDto {

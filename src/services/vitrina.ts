@@ -1,6 +1,7 @@
 import { apiFetch } from "./api";
 
 export type ProductLocationStatus = 'CASA' | 'LOCAL' | 'VENDIDO' | 'MERMA';
+export type ProductPriceType = 'RETAIL' | 'WHOLESALE';
 
 export interface ProductionBatch {
   id: number;
@@ -17,6 +18,12 @@ export interface FinishedProduct {
   id: number;
   productionBatch: ProductionBatch;
   recipe: { name: string; id: number }; // Added this based on backend returning 'recipe' relation
+  presentationId?: number;
+  presentationName?: string;
+  presentation?: { id: number; name: string };
+  priceType?: ProductPriceType;
+  storeId?: number;
+  store?: { id: number; name: string };
   quantity: number;
   price: number;
   location: ProductLocationStatus;
