@@ -1,6 +1,6 @@
 import { apiFetch } from "./api";
 
-export type ProductLocationStatus = 'CASA' | 'LOCAL' | 'VENDIDO' | 'MERMA';
+export type ProductLocationStatus = 'CASA' | 'LOCAL' | 'VENDIDO' | 'MERMA' | 'DEGUSTACION';
 export type ProductPriceType = 'RETAIL' | 'WHOLESALE';
 
 export interface ProductionBatch {
@@ -20,7 +20,12 @@ export interface FinishedProduct {
   recipe: { name: string; id: number }; // Added this based on backend returning 'recipe' relation
   presentationId?: number;
   presentationName?: string;
-  presentation?: { id: number; name: string };
+  presentation?: {
+    id: number;
+    name: string;
+    retailPrice?: number | string;
+    wholesalePrice?: number | string;
+  } | null;
   priceType?: ProductPriceType;
   storeId?: number;
   store?: { id: number; name: string };
@@ -40,7 +45,17 @@ export const vitrinaService = {
     return apiFetch<FinishedProduct[]>('/production/finished-products');
   },
 
-  updateProduct: (id: number, data: { location?: ProductLocationStatus; price?: number; quantity?: number; amountPaid?: number; amountPending?: number }) => {
+  updateProduct: (
+    id: number,
+    data: {
+      location?: ProductLocationStatus;
+      priceType?: 'RETAIL' | 'WHOLESALE' | null;
+      price?: number;
+      quantity?: number;
+      amountPaid?: number;
+      amountPending?: number;
+    },
+  ) => {
     return apiFetch<FinishedProduct>(`/production/${id}`, {
       method: 'PATCH',
       body: JSON.stringify(data),

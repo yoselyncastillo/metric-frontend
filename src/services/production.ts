@@ -11,6 +11,7 @@ export type PackagingPriceType = 'RETAIL' | 'WHOLESALE';
 export type PackagingDestination = 'CASA' | 'LOCAL';
 
 export interface PackagePresentationDto {
+  recipeId: number;
   presentationId: number;
   quantity: number;
   priceType: PackagingPriceType;
@@ -53,7 +54,13 @@ export const productionService = {
   packagePresentation: async (payload: PackagePresentationDto): Promise<any> => {
     return apiFetch<any>('/production/package', {
       method: 'POST',
-      body: JSON.stringify(payload),
+      body: JSON.stringify({
+        ...payload,
+        recipeId: Number(payload.recipeId),
+        presentationId: Number(payload.presentationId),
+        quantity: Number(payload.quantity),
+        ...(payload.storeId ? { storeId: Number(payload.storeId) } : {}),
+      }),
     });
   }
 };

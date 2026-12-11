@@ -108,6 +108,7 @@ export default function PackagePresentationModal({
 
     try {
       await productionService.packagePresentation({
+        recipeId: Number(recipe.id),
         presentationId: Number(presentationId),
         quantity: qtyNum,
         priceType,
@@ -116,11 +117,11 @@ export default function PackagePresentationModal({
       });
 
       setSuccessMsg(
-        `¡Envasado exitoso! Se enviaron ${qtyNum} uds de "${selectedPresentation.name}" a ${
-          destination === "CASA" ? "Casa" : "Local"
+        `¡Envasado exitoso! Se enviaron ${qtyNum} uds de "${selectedPresentation.name}" a ${destination === "CASA" ? "Casa" : "Local"
         } en Vitrina.`
       );
       await onSuccess();
+      onClose();
     } catch (err: unknown) {
       let msg = "Ocurrió un error al envasar la presentación.";
       if (err instanceof Error) {
@@ -289,20 +290,18 @@ export default function PackagePresentationModal({
                 {/* Live Base Consumption Meter */}
                 {selectedPresentation && (
                   <div
-                    className={`mt-3 p-3.5 rounded-xl border ${
-                      exceedsStock
-                        ? "bg-red-50 border-red-200"
-                        : "bg-white border-stone-200"
-                    }`}
+                    className={`mt-3 p-3.5 rounded-xl border ${exceedsStock
+                      ? "bg-red-50 border-red-200"
+                      : "bg-white border-stone-200"
+                      }`}
                   >
                     <div className="flex justify-between items-center text-xs mb-2">
                       <span className="font-semibold text-stone-600">
                         Consumo de semielaborado:
                       </span>
                       <span
-                        className={`font-black ${
-                          exceedsStock ? "text-red-600" : "text-stone-900"
-                        }`}
+                        className={`font-black ${exceedsStock ? "text-red-600" : "text-stone-900"
+                          }`}
                       >
                         {totalBaseConsumed.toLocaleString()} /{" "}
                         {availableStock.toLocaleString()} {yieldUnit}
@@ -310,9 +309,8 @@ export default function PackagePresentationModal({
                     </div>
                     <div className="w-full h-2 bg-stone-100 rounded-full overflow-hidden">
                       <div
-                        className={`h-full transition-all duration-200 ${
-                          exceedsStock ? "bg-red-500" : "bg-amber-500"
-                        }`}
+                        className={`h-full transition-all duration-200 ${exceedsStock ? "bg-red-500" : "bg-amber-500"
+                          }`}
                         style={{ width: `${usagePercent}%` }}
                       />
                     </div>
@@ -334,11 +332,10 @@ export default function PackagePresentationModal({
                   <button
                     type="button"
                     onClick={() => setPriceType("RETAIL")}
-                    className={`p-3 rounded-xl border text-left transition-all ${
-                      priceType === "RETAIL"
-                        ? "bg-amber-600 text-white border-amber-600 shadow-md shadow-amber-600/20"
-                        : "bg-white text-stone-700 border-stone-200 hover:border-amber-300"
-                    }`}
+                    className={`p-3 rounded-xl border text-left transition-all ${priceType === "RETAIL"
+                      ? "bg-amber-600 text-white border-amber-600 shadow-md shadow-amber-600/20"
+                      : "bg-white text-stone-700 border-stone-200 hover:border-amber-300"
+                      }`}
                   >
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-black uppercase tracking-wider">
@@ -347,9 +344,8 @@ export default function PackagePresentationModal({
                       <Tag size={14} />
                     </div>
                     <p
-                      className={`text-base font-black mt-1 ${
-                        priceType === "RETAIL" ? "text-white" : "text-stone-900"
-                      }`}
+                      className={`text-base font-black mt-1 ${priceType === "RETAIL" ? "text-white" : "text-stone-900"
+                        }`}
                     >
                       {formatCurrency(Number(selectedPresentation?.retailPrice || 0))}
                     </p>
@@ -358,11 +354,10 @@ export default function PackagePresentationModal({
                   <button
                     type="button"
                     onClick={() => setPriceType("WHOLESALE")}
-                    className={`p-3 rounded-xl border text-left transition-all ${
-                      priceType === "WHOLESALE"
-                        ? "bg-stone-900 text-white border-stone-900 shadow-md"
-                        : "bg-white text-stone-700 border-stone-200 hover:border-stone-400"
-                    }`}
+                    className={`p-3 rounded-xl border text-left transition-all ${priceType === "WHOLESALE"
+                      ? "bg-stone-900 text-white border-stone-900 shadow-md"
+                      : "bg-white text-stone-700 border-stone-200 hover:border-stone-400"
+                      }`}
                   >
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-black uppercase tracking-wider">
@@ -371,9 +366,8 @@ export default function PackagePresentationModal({
                       <Tag size={14} />
                     </div>
                     <p
-                      className={`text-base font-black mt-1 ${
-                        priceType === "WHOLESALE" ? "text-white" : "text-stone-900"
-                      }`}
+                      className={`text-base font-black mt-1 ${priceType === "WHOLESALE" ? "text-white" : "text-stone-900"
+                        }`}
                     >
                       {formatCurrency(Number(selectedPresentation?.wholesalePrice || 0))}
                     </p>
@@ -398,11 +392,10 @@ export default function PackagePresentationModal({
                   <button
                     type="button"
                     onClick={() => setDestination("CASA")}
-                    className={`py-3 px-4 rounded-xl border font-bold text-xs flex items-center justify-center gap-2 transition-all ${
-                      destination === "CASA"
-                        ? "bg-stone-900 text-white border-stone-900 shadow-sm"
-                        : "bg-white text-stone-600 border-stone-200 hover:bg-stone-50"
-                    }`}
+                    className={`py-3 px-4 rounded-xl border font-bold text-xs flex items-center justify-center gap-2 transition-all ${destination === "CASA"
+                      ? "bg-stone-900 text-white border-stone-900 shadow-sm"
+                      : "bg-white text-stone-600 border-stone-200 hover:bg-stone-50"
+                      }`}
                   >
                     <Home size={16} />
                     CASA
@@ -410,11 +403,10 @@ export default function PackagePresentationModal({
                   <button
                     type="button"
                     onClick={() => setDestination("LOCAL")}
-                    className={`py-3 px-4 rounded-xl border font-bold text-xs flex items-center justify-center gap-2 transition-all ${
-                      destination === "LOCAL"
-                        ? "bg-amber-600 text-white border-amber-600 shadow-sm"
-                        : "bg-white text-stone-600 border-stone-200 hover:bg-amber-50"
-                    }`}
+                    className={`py-3 px-4 rounded-xl border font-bold text-xs flex items-center justify-center gap-2 transition-all ${destination === "LOCAL"
+                      ? "bg-amber-600 text-white border-amber-600 shadow-sm"
+                      : "bg-white text-stone-600 border-stone-200 hover:bg-amber-50"
+                      }`}
                   >
                     <StoreIcon size={16} />
                     LOCAL (Tienda)

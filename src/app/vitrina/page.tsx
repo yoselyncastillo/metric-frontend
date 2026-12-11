@@ -7,9 +7,9 @@ import { inventoryService, Store as InventoryStore, Supply } from "@/services/in
 import { productionService, ProductionBatchRecord } from "@/services/production";
 import PackagePresentationModal from "@/components/PackagePresentationModal";
 import { getRecipeAvailableStock, isSemiElaboratedRecipe } from "@/lib/recipePresentations";
-import { 
-  AlertCircle, CheckCircle2, X, Home, Store, ShoppingBag, 
-  TrendingDown, Edit2, PackageSearch, Save, Trash2, Clock, Package
+import {
+  AlertCircle, CheckCircle2, X, Home, Store, ShoppingBag,
+  TrendingDown, Edit2, PackageSearch, Save, Trash2, Clock, Package, Gift
 } from "lucide-react";
 
 export default function VitrinaPage() {
@@ -21,6 +21,7 @@ export default function VitrinaPage() {
   // Side Panel State
   const [selectedProduct, setSelectedProduct] = useState<FinishedProduct | null>(null);
   const [editStatus, setEditStatus] = useState<ProductLocationStatus>('CASA');
+  const [editPriceType, setEditPriceType] = useState<'RETAIL' | 'WHOLESALE' | null>(null);
   const [editPrice, setEditPrice] = useState<string>('');
   const [editQuantity, setEditQuantity] = useState<string>('');
   const [editAmountPaid, setEditAmountPaid] = useState<string>('');
@@ -81,12 +82,12 @@ export default function VitrinaPage() {
 
   const calculateAge = (product: FinishedProduct) => {
     const now = new Date();
-    
+
     if (product.location === 'CASA') {
       const created = new Date(product.createdAt);
       const diffTime = Math.abs(now.getTime() - created.getTime());
       const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
-      
+
       if (diffDays > 5) {
         return (
           <div className="flex flex-col">
@@ -96,12 +97,12 @@ export default function VitrinaPage() {
         );
       }
       return <span className="text-stone-500 font-semibold text-xs">{diffDays} días</span>;
-      
+
     } else if (product.location === 'LOCAL') {
       const moved = product.movedToLocalAt ? new Date(product.movedToLocalAt) : new Date();
       const diffTime = Math.abs(now.getTime() - moved.getTime());
       const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
-      
+
       if (diffDays > 7) {
         return (
           <div className="flex flex-col">
@@ -113,7 +114,7 @@ export default function VitrinaPage() {
         );
       }
       return <span className="text-stone-500 font-semibold text-xs">{diffDays} días en consigna</span>;
-      
+
     } else {
       const soldDate = product.soldAt || product.updatedAt;
       return (
@@ -128,6 +129,7 @@ export default function VitrinaPage() {
   const openPanel = (product: FinishedProduct) => {
     setSelectedProduct(product);
     setEditStatus(product.location || 'CASA');
+    setEditPriceType((product.priceType as 'RETAIL' | 'WHOLESALE') || null);
     setEditPrice(product.price?.toString() || '0');
     setEditQuantity(product.quantity?.toString() || '0');
     setEditAmountPaid(product.amountPaid?.toString() || '0');
@@ -138,21 +140,48 @@ export default function VitrinaPage() {
     setSelectedProduct(null);
   };
 
+  const handlePriceTypeSwitch = (newType: 'RETAIL' | 'WHOLESALE') => {
+    setEditPriceType(newType);
+    if (!selectedProduct?.presentation) return;
+
+    const targetPrice =
+      newType === 'WHOLESALE'
+        ? Number(selectedProduct.presentation.wholesalePrice || 0)
+        : Number(selectedProduct.presentation.retailPrice || 0);
+
+    setEditPrice(targetPrice.toFixed(2));
+    if (editStatus === 'VENDIDO') {
+      const qty = editQuantity ? Number(editQuantity) : Number(selectedProduct.quantity);
+      setEditAmountPaid((qty * targetPrice).toFixed(2));
+      setEditAmountPending('0');
+    }
+  };
+
   const handleStatusChange = (newStatus: ProductLocationStatus) => {
     setEditStatus(newStatus);
-    if (newStatus === 'VENDIDO' && selectedProduct) {
-      // Autocomplete total charge using manual price
+    if (!selectedProduct) return;
+
+    if (newStatus === 'VENDIDO') {
       const qty = editQuantity ? Number(editQuantity) : Number(selectedProduct.quantity);
       const totalCost = qty * Number(editPrice || 0);
       setEditAmountPaid(totalCost.toFixed(2));
       setEditAmountPending('0');
+    } else if (newStatus === 'DEGUSTACION' || newStatus === 'MERMA') {
+      setEditPrice('0');
+      setEditAmountPaid('0');
+      setEditAmountPending('0');
+    } else if (editPrice === '0' && selectedProduct.presentation) {
+      const restoredPrice =
+        editPriceType === 'WHOLESALE'
+          ? Number(selectedProduct.presentation.wholesalePrice || 0)
+          : Number(selectedProduct.presentation.retailPrice || 0);
+      setEditPrice(restoredPrice.toFixed(2));
     }
   };
 
   const handleSave = async () => {
     if (!selectedProduct) return;
-    
-    // Validation
+
     if (editStatus === 'LOCAL') {
       if (editAmountPaid === '' || editAmountPending === '') {
         showError("Para enviar a LOCAL debes registrar Monto Abonado y Monto Pendiente.");
@@ -160,15 +189,18 @@ export default function VitrinaPage() {
       }
     }
 
+    const isNonRevenue = editStatus === 'DEGUSTACION' || editStatus === 'MERMA';
+
     setIsSubmitting(true);
     try {
       await vitrinaService.updateProduct(selectedProduct.id, {
         location: editStatus,
-        price: Number(editPrice),
+        priceType: editPriceType ?? undefined,
+        price: editStatus === 'DEGUSTACION' ? 0 : Number(editPrice),
         quantity: Number(editQuantity),
-        amountPaid: Number(editAmountPaid),
-        amountPending: Number(editAmountPending)
-      });
+        amountPaid: isNonRevenue ? 0 : Number(editAmountPaid),
+        amountPending: isNonRevenue ? 0 : Number(editAmountPending),
+      } as any);
       showSuccess("Producto actualizado con éxito");
       closePanel();
       fetchData();
@@ -182,7 +214,7 @@ export default function VitrinaPage() {
   const handleDelete = async () => {
     if (!selectedProduct) return;
     if (!confirm("¿Estás seguro de eliminar este lote de la vitrina? El inventario de ingredientes NO se devolverá automáticamente.")) return;
-    
+
     setIsSubmitting(true);
     try {
       await vitrinaService.deleteProduct(selectedProduct.id);
@@ -199,13 +231,15 @@ export default function VitrinaPage() {
   const getStatusBadge = (location: string) => {
     switch (location) {
       case 'CASA':
-        return <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold bg-stone-100 text-stone-600 rounded-full border border-stone-200"><Home size={12}/> Casa</span>;
+        return <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold bg-stone-100 text-stone-600 rounded-full border border-stone-200"><Home size={12} /> Casa</span>;
       case 'LOCAL':
-        return <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold bg-amber-100 text-amber-800 rounded-full border border-amber-200"><Store size={12}/> Local</span>;
+        return <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold bg-amber-100 text-amber-800 rounded-full border border-amber-200"><Store size={12} /> Local</span>;
       case 'VENDIDO':
-        return <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold bg-emerald-100 text-emerald-800 rounded-full border border-emerald-200"><ShoppingBag size={12}/> Vendido</span>;
+        return <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold bg-emerald-100 text-emerald-800 rounded-full border border-emerald-200"><ShoppingBag size={12} /> Vendido</span>;
+      case 'DEGUSTACION':
+        return <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold bg-purple-100 text-purple-800 rounded-full border border-purple-200"><Gift size={12} /> Degustación</span>;
       case 'MERMA':
-        return <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold bg-red-100 text-red-800 rounded-full border border-red-200"><TrendingDown size={12}/> Merma</span>;
+        return <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold bg-red-100 text-red-800 rounded-full border border-red-200"><TrendingDown size={12} /> Merma</span>;
       default:
         return <span className="inline-flex items-center px-2.5 py-1 text-xs font-bold bg-stone-100 text-stone-600 rounded-full">{location}</span>;
     }
@@ -265,7 +299,7 @@ export default function VitrinaPage() {
               <Store className="text-amber-700" size={28} />
               Vitrina & Consignación
             </h1>
-            <p className="text-sm text-stone-500 font-medium mt-1 ml-10">Control de productos terminados, puntos de venta y mermas.</p>
+            <p className="text-sm text-stone-500 font-medium mt-1 ml-10">Control de productos terminados, puntos de venta, degustaciones y mermas.</p>
           </div>
           {semiWithStock.length > 0 && (
             <div className="flex items-center gap-2">
@@ -329,8 +363,8 @@ export default function VitrinaPage() {
                   products.map((p) => {
                     const presentationName = p.presentationName || p.presentation?.name;
                     return (
-                      <tr 
-                        key={p.id} 
+                      <tr
+                        key={p.id}
                         onClick={() => openPanel(p)}
                         className="hover:bg-amber-50/30 transition-colors cursor-pointer group"
                       >
@@ -339,7 +373,7 @@ export default function VitrinaPage() {
                             <p className="font-bold text-stone-800 text-sm group-hover:text-amber-800 transition-colors">
                               {p.recipe?.name || p.productionBatch?.recipe?.name || 'Producto'}
                             </p>
-                            {getPriceTypeBadge(p.priceType)}
+                            {p.location !== 'DEGUSTACION' && getPriceTypeBadge(p.priceType)}
                           </div>
                           {presentationName && (
                             <p className="text-xs font-semibold text-amber-800 mt-0.5">
@@ -367,7 +401,7 @@ export default function VitrinaPage() {
                         </td>
                         <td className="py-4 px-6 align-middle">
                           <div className="flex items-center gap-2">
-                            {p.location !== 'VENDIDO' && p.location !== 'MERMA' && <Clock size={14} className="text-stone-300" />}
+                            {p.location !== 'VENDIDO' && p.location !== 'MERMA' && p.location !== 'DEGUSTACION' && <Clock size={14} className="text-stone-300" />}
                             {calculateAge(p)}
                           </div>
                         </td>
@@ -391,12 +425,12 @@ export default function VitrinaPage() {
         <div className="fixed inset-0 z-50 flex justify-end">
           <div className="absolute inset-0 bg-stone-900/20 backdrop-blur-sm transition-opacity" onClick={closePanel} />
           <div className="relative w-full max-w-md bg-[#FDFBF7] shadow-2xl h-full flex flex-col border-l border-stone-200/60 animate-in slide-in-from-right">
-            
+
             {/* PANEL HEADER */}
             <div className="px-6 py-5 border-b border-stone-200/60 bg-white flex items-center justify-between">
               <div>
                 <h3 className="font-black text-lg text-stone-800 tracking-tight">Editar Producto</h3>
-                <p className="text-xs text-stone-500 font-medium">Lote #{selectedProduct.productionBatch?.id} • Creado: {formatDate(selectedProduct.createdAt)}</p>
+                <p className="text-xs text-stone-500 font-medium">ID #{selectedProduct.id} • Creado: {formatDate(selectedProduct.createdAt)}</p>
               </div>
               <button onClick={closePanel} className="p-2 text-stone-400 hover:text-stone-700 hover:bg-stone-100 rounded-full transition-colors">
                 <X size={20} />
@@ -404,8 +438,8 @@ export default function VitrinaPage() {
             </div>
 
             {/* PANEL BODY */}
-            <div className="flex-1 overflow-y-auto p-6 space-y-8">
-              
+            <div className="flex-1 overflow-y-auto p-6 space-y-6">
+
               {/* Resumen Lote */}
               <div className="bg-white p-5 rounded-2xl border border-stone-200/60 shadow-sm space-y-3">
                 <h4 className="text-[10px] font-black uppercase tracking-widest text-stone-400 mb-2">Datos del Lote</h4>
@@ -421,12 +455,6 @@ export default function VitrinaPage() {
                     </span>
                   </div>
                 )}
-                {selectedProduct.priceType && (
-                  <div className="flex justify-between items-center">
-                    <span className="text-sm font-semibold text-stone-600">Lista de Precio:</span>
-                    {getPriceTypeBadge(selectedProduct.priceType)}
-                  </div>
-                )}
                 {selectedProduct.store?.name && (
                   <div className="flex justify-between items-center">
                     <span className="text-sm font-semibold text-stone-600">Tienda:</span>
@@ -434,21 +462,52 @@ export default function VitrinaPage() {
                   </div>
                 )}
                 <div className="flex justify-between items-center">
-                  <span className="text-sm font-semibold text-stone-600">Producido:</span>
-                  <span className="text-sm font-bold text-stone-900">{selectedProduct.productionBatch?.quantityProduced || selectedProduct.quantity} uds</span>
-                </div>
-                <div className="flex justify-between items-center">
                   <span className="text-sm font-semibold text-stone-600">Restante actual:</span>
                   <span className="text-sm font-bold text-amber-700">{selectedProduct.quantity} uds</span>
                 </div>
               </div>
+
+              {/* Selector Rápido Lista de Precios (Detal / Mayor) */}
+              {selectedProduct.presentation && editStatus !== 'DEGUSTACION' && editStatus !== 'MERMA' && (
+                <div>
+                  <label className="block text-xs font-black uppercase tracking-widest text-stone-400 mb-2">Lista de Precio</label>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => handlePriceTypeSwitch('RETAIL')}
+                      className={`py-2.5 px-3 rounded-xl border text-xs font-bold transition-all flex flex-col items-center ${editPriceType === 'RETAIL'
+                          ? 'bg-stone-900 text-white border-stone-900 shadow-sm'
+                          : 'bg-white text-stone-600 border-stone-200 hover:border-stone-400'
+                        }`}
+                    >
+                      <span>DETAL</span>
+                      <span className="text-[11px] opacity-80 mt-0.5">
+                        {formatCurrency(Number(selectedProduct.presentation.retailPrice || 0))}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handlePriceTypeSwitch('WHOLESALE')}
+                      className={`py-2.5 px-3 rounded-xl border text-xs font-bold transition-all flex flex-col items-center ${editPriceType === 'WHOLESALE'
+                          ? 'bg-blue-700 text-white border-blue-700 shadow-sm'
+                          : 'bg-white text-stone-600 border-stone-200 hover:border-blue-300'
+                        }`}
+                    >
+                      <span>MAYORISTA</span>
+                      <span className="text-[11px] opacity-80 mt-0.5">
+                        {formatCurrency(Number(selectedProduct.presentation.wholesalePrice || 0))}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {/* Controles */}
               <div className="space-y-6">
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-bold text-stone-600 mb-1.5">Cantidad a Mover</label>
-                    <input 
+                    <input
                       type="number" step="any" min="0" max={selectedProduct.quantity}
                       value={editQuantity}
                       onChange={(e) => {
@@ -465,8 +524,9 @@ export default function VitrinaPage() {
                   </div>
                   <div>
                     <label className="block text-xs font-bold text-stone-600 mb-1.5">Precio de Venta ($)</label>
-                    <input 
+                    <input
                       type="number" step="any"
+                      disabled={editStatus === 'DEGUSTACION' || editStatus === 'MERMA'}
                       value={editPrice}
                       onChange={(e) => {
                         setEditPrice(e.target.value);
@@ -477,7 +537,7 @@ export default function VitrinaPage() {
                           setEditAmountPending('0');
                         }
                       }}
-                      className="w-full px-4 py-3 bg-white border border-stone-200 rounded-xl text-sm font-bold text-stone-800 focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 transition-all"
+                      className="w-full px-4 py-3 bg-white border border-stone-200 rounded-xl text-sm font-bold text-stone-800 disabled:bg-stone-100 disabled:text-stone-400 focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 transition-all"
                       placeholder="0.00"
                     />
                   </div>
@@ -486,30 +546,38 @@ export default function VitrinaPage() {
                 <div>
                   <label className="block text-xs font-black uppercase tracking-widest text-stone-400 mb-3">Ubicación / Estado</label>
                   <div className="grid grid-cols-2 gap-3">
-                    {['CASA', 'LOCAL', 'VENDIDO', 'MERMA'].map((status) => (
+                    {(['CASA', 'LOCAL', 'VENDIDO', 'DEGUSTACION', 'MERMA'] as ProductLocationStatus[]).map((status) => (
                       <button
                         key={status}
-                        onClick={() => handleStatusChange(status as ProductLocationStatus)}
-                        className={`py-3 px-4 rounded-xl font-bold text-xs transition-all border ${
-                          editStatus === status 
-                            ? 'bg-amber-600 text-white border-amber-600 shadow-md shadow-amber-600/20' 
+                        type="button"
+                        onClick={() => handleStatusChange(status)}
+                        className={`py-3 px-4 rounded-xl font-bold text-xs transition-all border ${status === 'DEGUSTACION' ? 'col-span-2' : ''
+                          } ${editStatus === status
+                            ? status === 'DEGUSTACION'
+                              ? 'bg-purple-700 text-white border-purple-700 shadow-md shadow-purple-700/20'
+                              : 'bg-amber-600 text-white border-amber-600 shadow-md shadow-amber-600/20'
                             : 'bg-white text-stone-600 border-stone-200 hover:border-amber-300 hover:bg-amber-50'
-                        }`}
+                          }`}
                       >
-                        {status}
+                        {status === 'DEGUSTACION' ? 'OBSEQUIO / DEGUSTACIÓN ($0)' : status}
                       </button>
                     ))}
                   </div>
+                  {editStatus === 'DEGUSTACION' && (
+                    <p className="text-xs text-purple-700 font-semibold bg-purple-50 border border-purple-200 p-2.5 rounded-xl mt-2.5">
+                      Se registrará como inversión promocional ($0 ingreso) sin afectar las métricas de merma por daño.
+                    </p>
+                  )}
                 </div>
 
                 {/* Dinámicos basados en estado */}
                 <div className={`transition-all duration-300 overflow-hidden ${editStatus === 'LOCAL' || editStatus === 'VENDIDO' ? 'opacity-100 max-h-96' : 'opacity-0 max-h-0'}`}>
                   <div className="bg-white p-5 rounded-2xl border border-stone-200/60 shadow-sm space-y-4">
                     <h4 className="text-[10px] font-black uppercase tracking-widest text-stone-400 mb-2">Control Financiero</h4>
-                    
+
                     <div>
                       <label className="block text-xs font-bold text-stone-600 mb-1.5">Monto Abonado ($)</label>
-                      <input 
+                      <input
                         type="number" step="any"
                         value={editAmountPaid}
                         onChange={(e) => {
@@ -524,10 +592,10 @@ export default function VitrinaPage() {
                         placeholder="0.00"
                       />
                     </div>
-                    
+
                     <div>
                       <label className="block text-xs font-bold text-stone-600 mb-1.5">Monto Pendiente ($)</label>
-                      <input 
+                      <input
                         type="number" step="any"
                         value={editAmountPending}
                         onChange={(e) => {
@@ -556,7 +624,7 @@ export default function VitrinaPage() {
 
             {/* PANEL FOOTER */}
             <div className="p-6 border-t border-stone-200/60 bg-white space-y-3">
-              <button 
+              <button
                 onClick={handleSave}
                 disabled={isSubmitting}
                 className="w-full flex items-center justify-center gap-2 py-3.5 bg-stone-900 hover:bg-stone-800 text-white font-black rounded-xl shadow-lg shadow-stone-900/20 disabled:opacity-70 transition-all"
@@ -570,7 +638,7 @@ export default function VitrinaPage() {
                   </>
                 )}
               </button>
-              <button 
+              <button
                 onClick={handleDelete}
                 disabled={isSubmitting}
                 className="w-full flex items-center justify-center gap-2 py-3 bg-red-50 hover:bg-red-100 text-red-600 font-bold rounded-xl transition-all"
