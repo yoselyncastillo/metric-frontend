@@ -20,6 +20,7 @@ export default function FinanzasPage() {
   
   // Offering State
   const [offeringPercentage, setOfferingPercentage] = useState<number>(10);
+  const [reinvestmentPercentage, setReinvestmentPercentage] = useState<number>(0);
   const [isExecuting, setIsExecuting] = useState(false);
 
   // Global feedback
@@ -71,6 +72,7 @@ export default function FinanzasPage() {
       const data = await finanzasService.getPreview(startDate, endDate);
       setPreview(data);
       setOfferingPercentage(10); // Reset to default
+      setReinvestmentPercentage(0); // Reset to default
     } catch (error: any) {
       showError(error.message || "Error al generar previsualización");
     } finally {
@@ -85,7 +87,8 @@ export default function FinanzasPage() {
       await finanzasService.createClosure({
         startDate,
         endDate,
-        offeringPercentage
+        offeringPercentage,
+        reinvestmentPercentage
       });
       showSuccess("Cierre de caja ejecutado y sellado exitosamente.");
       setPreview(null);
@@ -228,6 +231,49 @@ export default function FinanzasPage() {
               </div>
             </div>
             
+            {/* Tarjetas Informativas de Degustaciones y Mermas */}
+            {preview && (preview.degustationCost > 0 || preview.mermaCost > 0) && (
+              <div className="mt-6 w-full">
+                <h3 className="text-sm font-bold uppercase tracking-widest text-stone-400 mb-4">Registros de Producción</h3>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {preview.degustationCost > 0 && (
+                    <div className="bg-emerald-50/70 rounded-2xl border border-emerald-200 p-5 flex flex-col">
+                      <div className="flex items-center gap-2 text-emerald-600 mb-3">
+                        <div className="p-2 bg-emerald-100 text-emerald-700 rounded-lg">
+                          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                            <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
+                          </svg>
+                        </div>
+                        <h3 className="text-xs font-bold uppercase tracking-wider">Degustaciones / Obsequios</h3>
+                      </div>
+                      <div>
+                        <p className="text-lg font-black text-emerald-800">{preview.degustationCount.toFixed(0)} uds • {formatCurrency(preview.degustationCost)}</p>
+                        <p className="text-xs text-emerald-600/80 mt-1">Costo FIFO de productos entregados sin cobro.</p>
+                      </div>
+                    </div>
+                  )}
+                  
+                  {preview.mermaCost > 0 && (
+                    <div className="bg-red-50/70 rounded-2xl border border-red-200 p-5 flex flex-col">
+                      <div className="flex items-center gap-2 text-red-600 mb-3">
+                        <div className="p-2 bg-red-100 text-red-700 rounded-lg">
+                          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                            <path d="M10 20v-6m4 6v-6m-8 0V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v10M4 10h16"/>
+                          </svg>
+                        </div>
+                        <h3 className="text-xs font-bold uppercase tracking-wider">Mermas Registradas</h3>
+                      </div>
+                      <div>
+                        <p className="text-lg font-black text-red-800">{preview.mermaCount.toFixed(0)} uds • {formatCurrency(preview.mermaCost)}</p>
+                        <p className="text-xs text-red-600/80 mt-1">Pérdidas de productos que entraron en costos de insumos.</p>
+                      </div>
+                    </div>
+                  )}
+                </div>
+                <p className="text-xs text-stone-400 mt-3 italic">Estos costos ya están incluidos en los gastos de insumos y no se restan de la utilidad neta.</p>
+              </div>
+            )}
+            
           </div>
         </section>
 
@@ -273,6 +319,45 @@ export default function FinanzasPage() {
                     onChange={(e) => setOfferingPercentage(Number(e.target.value))}
                     className="w-full accent-amber-500 h-2 bg-white/20 rounded-lg appearance-none cursor-pointer"
                   />
+                </div>
+                
+                {/* Cálculo de Reinversión */}
+                <div className="bg-white/10 border border-white/20 rounded-xl p-5 backdrop-blur-md mt-4">
+                  <label className="block text-xs font-bold text-amber-300 uppercase mb-3">
+                    % Reinversión / Fondo Operativo
+                    <span className="float-right bg-white/20 px-2 py-1 rounded text-white">{reinvestmentPercentage}%</span>
+                  </label>
+                  
+                  <input 
+                    type="range" 
+                    min="0" max="100" step="5"
+                    value={reinvestmentPercentage}
+                    onChange={(e) => setReinvestmentPercentage(Number(e.target.value))}
+                    className="w-full accent-amber-300 h-2 bg-white/20 rounded-lg appearance-none cursor-pointer mb-4"
+                  />
+                  
+                  <div className="grid grid-cols-2 gap-4 text-sm">
+                    <div className="text-center">
+                      <div className="text-xs font-bold text-amber-300 uppercase mb-1">Para Reinvertir</div>
+                      <div className="bg-white/10 px-3 py-2 rounded-lg">
+                        <p className="text-lg font-black text-white">{formatCurrency(preview.netProfit * (reinvestmentPercentage / 100))}</p>
+                      </div>
+                    </div>
+                    <div className="text-center">
+                      <div className="text-xs font-bold text-amber-300 uppercase mb-1">Libre Disponible</div>
+                      <div className="bg-white/10 px-3 py-2 rounded-lg">
+                        <p className="text-lg font-black text-white">{formatCurrency(preview.netProfit * (1 - reinvestmentPercentage / 100))}</p>
+                      </div>
+                    </div>
+                  </div>
+                  
+                  <div className="mt-3 text-xs text-amber-200/80">
+                    {reinvestmentPercentage > 0 ? (
+                      <p>Se apartará <span className="font-bold">{formatCurrency(preview.netProfit * (reinvestmentPercentage / 100))}</span> para fondo operativo.</p>
+                    ) : (
+                      <p>Todo el monto queda disponible para uso personal.</p>
+                    )}
+                  </div>
                 </div>
               </div>
 

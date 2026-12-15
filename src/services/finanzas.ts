@@ -4,6 +4,10 @@ export interface ClosurePreview {
   liquidIncome: number;
   realExpenses: number;
   netProfit: number;
+  degustationCount: number;
+  degustationCost: number;
+  mermaCount: number;
+  mermaCost: number;
 }
 
 export interface CashClosure {
@@ -27,7 +31,7 @@ export const finanzasService = {
     return apiFetch<ClosurePreview>(`/closures/preview?startDate=${startDate}&endDate=${endDate}`);
   },
 
-  createClosure: (data: { startDate: string; endDate: string; offeringPercentage: number }) => {
+  createClosure: (data: { startDate: string; endDate: string; offeringPercentage: number; reinvestmentPercentage?: number }) => {
     return apiFetch<CashClosure>('/closures', {
       method: 'POST',
       body: JSON.stringify(data),

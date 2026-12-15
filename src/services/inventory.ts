@@ -168,5 +168,12 @@ export const inventoryService = {
     return apiFetch(`/supplies/${id}`, {
       method: 'DELETE',
     });
+  },
+
+  adjustStock: async (supplyId: string | number, payload: { realStock: number; reason?: string }): Promise<void> => {
+    return apiFetch(`/supplies/${supplyId}/adjust`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
   }
 };

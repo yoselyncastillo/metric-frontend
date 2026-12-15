@@ -6,7 +6,7 @@ import { inventoryService, Supply, Store, Batch } from "@/services/inventory";
 import {
   Package, Store as StoreIcon, Plus, ChevronDown, ChevronRight,
   Edit2, Trash2, Calendar, ShoppingCart, DollarSign,
-  AlertCircle, CheckCircle2, X, RefreshCw, Layers
+  AlertCircle, CheckCircle2, X, RefreshCw, Layers, Scale
 } from "lucide-react";
 import React from "react";
 
@@ -60,6 +60,7 @@ export default function InventoryPage() {
   const [editSupplyPanel, setEditSupplyPanel] = useState<Supply | null>(null);
   const [expandedSupplyId, setExpandedSupplyId] = useState<string | number | null>(null);
   const [newSupplyPanel, setNewSupplyPanel] = useState(false);
+  const [adjustStockPanel, setAdjustStockPanel] = useState<Supply | null>(null);
 
   const fetchData = async () => {
     try {
@@ -217,6 +218,48 @@ export default function InventoryPage() {
       fetchData();
     } catch (err: any) {
       showError(err.message || "Error al eliminar insumo.");
+    }
+  };
+
+  // --- STOCK ADJUSTMENT ---
+  const [adjustRealStock, setAdjustRealStock] = useState("");
+  const [adjustReason, setAdjustReason] = useState("");
+
+  const openAdjustStock = (supply: Supply) => {
+    setAdjustStockPanel(supply);
+    setAdjustRealStock(supply.totalAvailable?.toString() || "0");
+    setAdjustReason("");
+  };
+
+  const handleAdjustStock = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!adjustStockPanel) return;
+    
+    const realStock = Number(adjustRealStock);
+    if (isNaN(realStock) || realStock < 0) {
+      showError("El stock físico debe ser un número válido mayor o igual a 0.");
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      await inventoryService.adjustStock(adjustStockPanel.id, {
+        realStock,
+        reason: adjustReason.trim() || undefined
+      });
+      
+      const currentStock = adjustStockPanel.totalAvailable || 0;
+      const difference = realStock - currentStock;
+      
+      showSuccess(`Stock ajustado: ${Math.abs(difference).toFixed(2)} ${adjustStockPanel.unit} ${difference >= 0 ? 'añadidos' : 'retirados'}.`);
+      setAdjustStockPanel(null);
+      setAdjustRealStock("");
+      setAdjustReason("");
+      fetchData();
+    } catch (err: any) {
+      showError(err.message || "Error al ajustar stock.");
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -586,6 +629,9 @@ export default function InventoryPage() {
                                 </td>
                                 <td className="p-4 pr-6 text-right">
                                   <div className="flex items-center justify-end gap-2" onClick={e => e.stopPropagation()}>
+                                    <button onClick={() => openAdjustStock(supply)} className="p-2 text-stone-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors">
+                                      <Scale size={16} />
+                                    </button>
                                     <button onClick={() => openEditSupply(supply)} className="p-2 text-stone-400 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-colors">
                                       <Edit2 size={16} />
                                     </button>
@@ -1281,6 +1327,115 @@ export default function InventoryPage() {
                 className="w-full py-3.5 bg-stone-900 hover:bg-stone-800 text-white font-bold rounded-xl shadow-lg shadow-stone-900/20 disabled:opacity-50"
               >
                 {isSubmitting ? "Creando..." : "Crear Insumo"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* STOCK ADJUSTMENT MODAL */}
+      {adjustStockPanel && (
+        <div className="fixed inset-0 z-50 flex justify-end">
+          <div className="absolute inset-0 bg-stone-900/20 backdrop-blur-sm" onClick={() => setAdjustStockPanel(null)}></div>
+          <div className="relative w-full max-w-md bg-stone-50 h-full flex flex-col shadow-2xl animate-in slide-in-from-right duration-300">
+            
+            <div className="flex justify-between items-center px-6 py-5 bg-white border-b border-stone-200">
+              <h2 className="text-xl font-bold text-stone-800 flex items-center gap-2">
+                <Scale className="text-blue-600" size={24} />
+                Ajuste de Stock Físico
+              </h2>
+              <button onClick={() => setAdjustStockPanel(null)} className="p-2 text-stone-400 hover:text-stone-700 hover:bg-stone-100 rounded-lg transition-colors">
+                <X size={20} />
+              </button>
+            </div>
+
+            <form onSubmit={handleAdjustStock} className="flex-1 overflow-y-auto p-6 space-y-6">
+              <div className="bg-white p-5 rounded-xl border border-stone-200 shadow-sm">
+                <h3 className="text-sm font-bold uppercase tracking-widest text-stone-400 mb-4">Detalles del Insumo</h3>
+                <div className="space-y-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-stone-500 mb-1">Insumo</label>
+                    <div className="px-3 py-2.5 bg-stone-100 border border-stone-200 rounded-lg text-stone-800 font-medium">
+                      {adjustStockPanel.name}
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-stone-500 mb-1">Unidad Base</label>
+                    <div className="px-3 py-2.5 bg-stone-100 border border-stone-200 rounded-lg text-stone-800 font-medium">
+                      {adjustStockPanel.unit}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="bg-white p-5 rounded-xl border border-stone-200 shadow-sm">
+                <h3 className="text-sm font-bold uppercase tracking-widest text-stone-400 mb-4">Ajuste de Inventario</h3>
+                <div className="space-y-5">
+                  <div>
+                    <label className="block text-xs font-semibold text-stone-500 mb-1">Stock Teórico Actual</label>
+                    <div className="px-3 py-2.5 bg-amber-50 border border-amber-200 rounded-lg text-amber-800 font-bold text-center">
+                      {adjustStockPanel.totalAvailable?.toFixed(2) || "0.00"} {adjustStockPanel.unit}
+                    </div>
+                  </div>
+                  
+                  <div>
+                    <label className="block text-xs font-semibold text-stone-500 mb-1">Stock Físico Real *</label>
+                    <input 
+                      type="number" step="any" min="0" required
+                      value={adjustRealStock}
+                      onChange={e => setAdjustRealStock(e.target.value)}
+                      placeholder="Ej. 125.5"
+                      className="w-full px-4 py-2.5 bg-stone-50 border border-stone-200 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                    />
+                    <p className="text-[10px] text-stone-400 mt-1">Ingresa la cantidad real contada/pesada en almacén.</p>
+                  </div>
+                  
+                  <div>
+                    <label className="block text-xs font-semibold text-stone-500 mb-1">Diferencia</label>
+                    <div className={`px-3 py-2.5 rounded-lg text-center font-bold ${
+                      adjustRealStock && adjustStockPanel.totalAvailable 
+                        ? (Number(adjustRealStock) > adjustStockPanel.totalAvailable 
+                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' 
+                            : Number(adjustRealStock) < adjustStockPanel.totalAvailable 
+                            ? 'bg-red-50 text-red-700 border border-red-200'
+                            : 'bg-stone-50 text-stone-700 border border-stone-200')
+                        : 'bg-stone-50 text-stone-400 border border-stone-200'
+                    }`}>
+                      {adjustRealStock && adjustStockPanel.totalAvailable 
+                        ? `${Math.abs(Number(adjustRealStock) - adjustStockPanel.totalAvailable).toFixed(2)} ${adjustStockPanel.unit} ${
+                            Number(adjustRealStock) > adjustStockPanel.totalAvailable ? '(Sobrante)' : 
+                            Number(adjustRealStock) < adjustStockPanel.totalAvailable ? '(Faltante)' : '(Exacto)'
+                          }`
+                        : 'Ingresa el stock físico para ver la diferencia'
+                      }
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="bg-white p-5 rounded-xl border border-stone-200 shadow-sm">
+                <h3 className="text-sm font-bold uppercase tracking-widest text-stone-400 mb-4">Motivo del Ajuste (Opcional)</h3>
+                <div>
+                  <input 
+                    type="text"
+                    value={adjustReason}
+                    onChange={e => setAdjustReason(e.target.value)}
+                    placeholder="Ej. Diferencia de pesaje, Merma de almacén, Ajuste por inventario..."
+                    className="w-full px-4 py-2.5 bg-stone-50 border border-stone-200 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                  />
+                  <p className="text-[10px] text-stone-400 mt-1">Este motivo se registrará en el historial del insumo.</p>
+                </div>
+              </div>
+            </form>
+            
+            <div className="p-6 bg-white border-t border-stone-200">
+              <button 
+                type="submit"
+                onClick={handleAdjustStock}
+                disabled={isSubmitting}
+                className="w-full py-3.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl shadow-lg shadow-blue-600/20 disabled:opacity-50 flex items-center justify-center gap-2"
+              >
+                {isSubmitting ? "Procesando..." : "Confirmar Ajuste de Stock"}
               </button>
             </div>
           </div>
